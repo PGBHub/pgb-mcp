@@ -1,6 +1,6 @@
 {
   "name": "@pgb/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Agent-Native Model Context Protocol (MCP) Server for PGBHub Cloud",
   "main": "./dist/index.js",
   "bin": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "start": "node dist/index.js",
     "test": "vitest run"
   },
@@ -36,6 +37,7 @@
   },
   "homepage": "https://pgbhub.com/docs/",
   "files": [
+    "CHANGELOG.md",
     "dist",
     "README.md",
     "LICENSE"

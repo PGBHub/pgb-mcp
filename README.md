@@ -1,4 +1,4 @@
-# @pgbhub/mcp (Agent-Native Model Context Protocol Server)
+# @pgb/mcp (Agent-Native Model Context Protocol Server)
 
 Official Model Context Protocol (MCP) server for **PGBHub Cloud**. Connects autonomous AI coding agents (**Claude Code**, **Cursor**, **Windsurf**, and **Antigravity**) directly to your PostgreSQL databases to introspect schemas, safely execute business actions, and perform transactional CRUD operations.
 
@@ -122,7 +122,7 @@ Add to your `.cursor/mcp.json`, `claude_desktop_config.json`, or Antigravity set
       "command": "npx",
       "args": [
         "-y",
-        "@pgbhub/mcp",
+        "@pgb/mcp",
         "--db",
         "myapp",
         "--url",
@@ -140,7 +140,7 @@ Or using environment variables:
   "mcpServers": {
     "pgbhub": {
       "command": "npx",
-      "args": ["-y", "@pgbhub/mcp"],
+      "args": ["-y", "@pgb/mcp"],
       "env": {
         "PGBHUB_ENDPOINT": "https://cloud.pgbhub.com",
         "PGBHUB_API_KEY": "your_api_key_here",
