@@ -107,7 +107,7 @@ async function ensureSandbox(): Promise<SandboxContext> {
   if (PGBHUB_API_KEY && PGBHUB_PROJECT) {
     _sandboxCtx = {
       projectId: PGBHUB_PROJECT,
-      projectUrl: `https://${PGBHUB_PROJECT}.pgbhub.dev`,
+      projectUrl: `https://${PGBHUB_PROJECT}.pgbhub.app`,
       apiKey: PGBHUB_API_KEY,
       claimUrl: `${PGBHUB_ENDPOINT}/claim/${PGBHUB_PROJECT}`,
       ephemeral: false,
@@ -131,7 +131,7 @@ async function ensureSandbox(): Promise<SandboxContext> {
   };
   _sandboxCtx = {
     projectId: data.project_id,
-    projectUrl: `https://${data.project_id}.pgbhub.dev`,
+    projectUrl: `https://${data.project_id}.pgbhub.app`,
     apiKey: data.api_key,
     claimUrl: data.claim_url,
     ephemeral: true,
@@ -233,7 +233,7 @@ PGBHub is a programmable backend for AI-native applications.
 - **Store** files in public or private buckets, with signed upload and download URLs (500 MB free storage pool)
 
 ## Connection string
-Direct standard PostgreSQL: \`postgresql://user:pass@<projectId>.pgbhub.dev:5432/<dbname>\`
+Direct standard PostgreSQL: \`postgresql://user:pass@<projectId>.pgbhub.app:5432/<dbname>\`
 Zero vendor lock-in — any standard Postgres client works.
 
 ## Free tier summary
@@ -316,7 +316,7 @@ pgbhub_set_bucket_visibility(bucket="assets", visibility="public", confirm_publi
 // ─────────────────────────────────────────────────────────────────────────────
 
 const server = new Server(
-  { name: "@pgb/mcp", version: "2.0.0" },
+  { name: "@pgb/mcp", version: "0.3.0" },
   {
     capabilities: {
       tools: {},
@@ -585,18 +585,18 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     ...STORAGE_TOOLS,
     {
       name: "pgbhub_send_mail",
-      description: "Send a transactional email via PGBHub managed SES (noreply@mail.pgbhub.dev) or custom BYO SMTP. 100 free emails/month; $0.001/email thereafter. Subject to velocity and reputation limits.",
+      description: "Send a transactional email from the project (text or html). Needs the project's secret key. Returns status `sent`, or `queued` when accepted but not yet delivered. Subject to the project's sending limits.",
       inputSchema: {
         type: "object",
         properties: {
           to: { type: "string", description: "Recipient email address" },
           subject: { type: "string", description: "Email subject line" },
-          text: { type: "string", description: "Plain-text email body" },
+          text: { type: "string", description: "Plain-text email body (text or html is required)" },
           html: { type: "string", description: "Optional HTML email body" },
           reply_to: { type: "string", description: "Optional reply-to email address" },
           project_id: { type: "string", description: "Project ID (defaults to configured project)" },
         },
-        required: ["to", "subject", "text"],
+        required: ["to", "subject"],
       },
     },
     // ── PGB Business (a mailbox, with a scoped pgbm_ key) ──────────────────
@@ -822,11 +822,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const topicContent: Record<string, string> = {
         overview: INSTRUCTIONS_TEXT,
         sql: "## SQL Execution\n\nUse `pgbhub_execute_sql` with parameterized queries ($1, $2, ...) or `pgbhub_query_crud` for typed CRUD operations without writing SQL.\n\nStatement timeout: 5s (configurable up to 30s).\nMemory cap: 16 MB work_mem per query.\nBlocked: DROP DATABASE, ALTER SYSTEM, and raw DDL concatenation.",
-        functions: "## Serverless Functions\n\nDeploy TypeScript modules with `pgbhub_deploy_function`. Each module handles a sub-path:\n- `functions/checkout.ts` → `/<projectId>.pgbhub.dev/checkout/*`\n- Named exports: GET, POST, PUT, DELETE\n- Ambient context: `{ db, user, storage, email, secrets, params, query }`\n- Cold start: <25ms via CRIU memory snapshot restore",
+        functions: "## Serverless Functions\n\nDeploy TypeScript modules with `pgbhub_deploy_function`. Each module handles a sub-path:\n- `functions/checkout.ts` → `/<projectId>.pgbhub.app/checkout/*`\n- Named exports: GET, POST, PUT, DELETE\n- Ambient context: `{ db, user, storage, email, secrets, params, query }`\n- Cold start: <25ms via CRIU memory snapshot restore",
         containers: "## Containers\n\nDeploy Docker images with `pgbhub_deploy_container`. Features:\n- Scale-to-zero (0 MB RAM when idle, <25ms cold start via CRIU)\n- Timezone-aware scheduled windows (e.g. 09:00–18:00 Europe/London)\n- Auto-scaling: 1–20 replicas based on concurrency\n- Payment card required for >1 replica or Standard+ tier\n- Egress: SMTP ports 25/465/587 blocked by default on free tier",
-        auth: "## Auth as a Service\n\nBuilt-in auth routes at `/<projectId>.pgbhub.dev/auth/*`:\n- POST /auth/signup, /auth/login, /auth/verify\n- POST /auth/magic (magic link), /auth/otp\n- GET  /auth/user (current user)\nFree for up to 5,000 MAUs/month. JWT tokens with Argon2id password hashing.",
+        auth: "## Auth as a Service\n\nBuilt-in auth routes at `/<projectId>.pgbhub.app/auth/*`:\n- POST /auth/signup, /auth/login, /auth/verify\n- POST /auth/magic (magic link), /auth/otp\n- GET  /auth/user (current user)\nFree for up to 5,000 MAUs/month. JWT tokens with Argon2id password hashing.",
         storage: "## Storage\n\nFiles live in buckets. Buckets are public by default; a private bucket's objects are readable only by project members in the console, the project's secret key (pgb_sec_...), or a signed URL. Publishable keys never read private objects.\n\n- `pgbhub_upload_asset(bucket, file_path, content_type)`: a signed PUT URL; upload with `PUT <url>` and that Content-Type. Add `visibility: \"private\"` to create the bucket as private when it does not exist yet.\n- `pgbhub_signed_url(bucket, path, method)`: a signed GET (download) or PUT (upload) URL for one object. Default lifetime 15 minutes; at most 24 hours for GET and 1 hour for PUT.\n- `pgbhub_set_bucket_visibility(bucket, visibility)`: going private is immediate (cached copies already fetched are not recalled). Going public needs `confirm_public: true`; ask the user first.\n- 500 MB free storage pool per account.",
-        mail: "## Transactional Mail\n\nSend email via `pgbhub_send_mail`. Features:\n- 100 free emails/month via managed AWS SES (noreply@mail.pgbhub.dev)\n- BYO SMTP/domain: $0.00 platform fee\n- Overage: $0.001/email with verified payment card\n- Velocity limit: 5 emails/minute on free tier\n- Reputation quarantine: 2.5% bounce rate or 0.08% complaint rate threshold",
+        mail: "## Transactional Mail\n\nSend email via `pgbhub_send_mail`. Features:\n- A monthly free allowance on the platform sender (see your project's mail limits)\n- Needs the project's secret key; a key from another project is refused (403)\n- The result status is `sent`, or `queued` when the message was accepted but not yet delivered\n- BYO SMTP/domain: $0.00 platform fee\n- Overage: $0.001/email with verified payment card\n- Velocity limit: 5 emails/minute on free tier\n- Reputation quarantine: 2.5% bounce rate or 0.08% complaint rate threshold",
         billing: "## Billing & Pricing\n\nDual-axis invoicing: by Resource Type AND by Project.\n\n| Resource | Free | Paid |\n|---|---|---|\n| DB compute | 20 hours/mo | $0.014–$0.250/hr |\n| Storage | 500 MB | $0.20/GB/mo |\n| Auth MAUs | 5,000/mo | $0.002/MAU |\n| Emails | 100/mo | $0.001/email |\n| Backups | Manual only | $1/mo (<500MB), $5/mo (500MB–5GB) |\n| Containers | Micro scale-to-zero | $1/container-month + $0.014–$0.25 per awake hour |\n\n$5.00 minimum billing threshold.",
         cli: "## Local CLI\n\n```bash\nnpx pgb login\nnpx pgb init myapp\nnpx pgb dev        # local simulator on port 4000\n```\n\nProject structure:\n```\nfunctions/          # serverless function modules\ncontainers/         # Dockerfile(s)\ncron/               # scheduled jobs\nmigrations/         # SQL migration files\npgb.config.json     # project config\n.env.example        # env variable template\n```",
       };
@@ -865,11 +865,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!res.ok) throw new Error((data?.error as string) || `HTTP ${res.status}`);
 
       const projectId = data.id as string;
-      const projectUrl = `https://${projectId}.pgbhub.dev`;
+      const projectUrl = `https://${projectId}.pgbhub.app`;
       return ok({
         ...(maskSecrets(data) as Record<string, unknown>),
         project_url: projectUrl,
-        postgres_connection_string: `postgresql://<user>:<password>@${projectId}.pgbhub.dev:5432/${projName}`,
+        postgres_connection_string: `postgresql://<user>:<password>@${projectId}.pgbhub.app:5432/${projName}`,
         sdk_init: `import { createClient } from '@pgb/sdk';\nconst pgb = createClient('${projectUrl}', { key: process.env.PGB_SECRET_KEY });`,
       });
     }
@@ -963,7 +963,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }, ctx);
       return ok({
         ...((data as Record<string, unknown>) || {}),
-        endpoint: `https://${ctx.projectId}.pgbhub.dev/${moduleName}`,
+        endpoint: `https://${ctx.projectId}.pgbhub.app/${moduleName}`,
       });
     }
 
@@ -1057,11 +1057,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const text = String(args?.text || "").trim();
       if (!to) throw new Error("to is required");
       if (!subject) throw new Error("subject is required");
-      if (!text) throw new Error("text is required");
+      const html = typeof args?.html === "string" ? args.html.trim() : "";
+      if (!text && !html) throw new Error("text or html is required");
 
       const data = await apiPost(`/api/v1/projects/${pid}/mail/send`, {
         to, subject, text,
-        html: args?.html,
+        html: html || undefined,
         reply_to: args?.reply_to,
       }, ctx);
       return ok(data);
@@ -1127,7 +1128,7 @@ async function run() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   const mode = PGBHUB_API_KEY ? "authenticated" : "zero-config sandbox";
-  console.error(`@pgb/mcp v2.0.0 running (mode: ${mode}, endpoint: ${PGBHUB_ENDPOINT})`);
+  console.error(`@pgb/mcp running (mode: ${mode}, endpoint: ${PGBHUB_ENDPOINT})`);
 }
 
 run().catch((err) => {
