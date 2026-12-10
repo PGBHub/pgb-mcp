@@ -6,7 +6,7 @@
  *   pgbhub_help, pgbhub_provision_project, pgbhub_get_project_graph,
  *   pgbhub_execute_sql, pgbhub_create_table, pgbhub_query_crud,
  *   pgbhub_deploy_function, pgbhub_deploy_container,
- *   pgbhub_configure_auth, pgbhub_upload_asset, pgbhub_signed_url, pgbhub_set_bucket_visibility,
+ *   pgbhub_upload_asset, pgbhub_signed_url, pgbhub_set_bucket_visibility,
  *   pgbhub_send_mail (storage tools in ./storage.ts)
  *   business_mail_search, business_mail_read_thread, business_mail_send, business_mail_update,
  *   business_calendar_events, business_calendar_create_event, business_contacts_find (PGB_BUSINESS_KEY)
@@ -16,8 +16,7 @@
  * Resources: pgbhub://instructions, pgbhub://cheatsheet, pgbhub://project/graph
  * Prompts:   bootstrap_fullstack_app, generate_feature_module
  *
- * Zero-config sandbox mode: if no PGBHUB_API_KEY is provided, an ephemeral
- * project is automatically provisioned and credentials returned inline.
+ * Needs PGBHUB_API_KEY (a project secret key) and PGBHUB_PROJECT (the project id or slug), from the PGB Hub Console.
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -114,30 +113,12 @@ async function ensureSandbox(): Promise<SandboxContext> {
     };
     return _sandboxCtx;
   }
-  // Auto-provision ephemeral sandbox
-  const res = await fetch(`${PGBHUB_ENDPOINT}/api/v1/sandbox/provision`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ ephemeral: true }),
-  });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Sandbox provisioning failed (HTTP ${res.status}): ${err}`);
-  }
-  const data = (await res.json()) as {
-    project_id: string;
-    api_key: string;
-    claim_url: string;
-  };
-  _sandboxCtx = {
-    projectId: data.project_id,
-    projectUrl: `https://${data.project_id}.pgbhub.app`,
-    apiKey: data.api_key,
-    claimUrl: data.claim_url,
-    ephemeral: true,
-  };
-  _sandboxKeyFile = saveSandboxKey(_sandboxCtx);
-  return _sandboxCtx;
+  // There is no anonymous sandbox: every project belongs to an account. Point the person at their keys.
+  throw new Error(
+    "PGBHUB_API_KEY and PGBHUB_PROJECT are not set. Create a project in the PGB Hub Console " +
+    `(${PGBHUB_ENDPOINT}), copy its secret key from Project Settings > API Keys, and set PGBHUB_API_KEY ` +
+    "and PGBHUB_PROJECT (the project id or slug) in this MCP server's environment."
+  );
 }
 
 function authHeaders(apiKey: string): Record<string, string> {
@@ -297,9 +278,7 @@ pgbhub_send_mail(to="user@example.com", subject="Welcome!", text="Thanks for sig
 \`\`\`
 
 ## 8. Configure auth
-\`\`\`
-pgbhub_configure_auth(enable_magic_links=true, enable_otp=true, jwt_expiry_hours=24)
-\`\`\`
+Sign-in settings (email sign-up, magic links, codes, token lifetimes) are set in the PGB Hub Console under Authentication.
 
 ## 9. Storage
 \`\`\`
@@ -346,13 +325,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "pgbhub_provision_project",
-      description: "Provision a full-stack backend (PostgreSQL DB, auth, storage, mail, serverless functions) in under 5 seconds. If no API key is configured, an ephemeral sandbox project is automatically provisioned.",
+      description: "Create a new PGB Hub project (PostgreSQL database, auth, storage, mail, functions) under the account of the configured API key.",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", description: "Project name slug (lowercase, alphanumeric, hyphens). e.g. 'myapp'" },
           region: { type: "string", description: "Deployment region (e.g. eu-west-1, us-east-1). Defaults to eu-west-1." },
-          ephemeral: { type: "boolean", description: "If true, provisions a temporary sandbox (auto-claimed by user). Default: false" },
         },
         required: ["name"],
       },
@@ -561,26 +539,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       description: "Delete a container. Irreversible.",
       inputSchema: { type: "object", properties: { container_id: { type: "string" }, project_id: { type: "string" } }, required: ["container_id"] },
     },
-    {
-      name: "pgbhub_configure_auth",
-      description: "Configure built-in PGB Auth settings for the project. Enables signup/login, magic links, OTP, JWT expiry, and custom OAuth providers. Free for up to 5,000 MAUs/month.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          enable_email_signup: { type: "boolean", description: "Allow users to sign up with email/password (default: true)" },
-          enable_magic_links: { type: "boolean", description: "Enable passwordless magic link sign-in" },
-          enable_otp: { type: "boolean", description: "Enable one-time password (OTP) sign-in" },
-          jwt_expiry_hours: { type: "number", description: "JWT access token expiry in hours (default: 1)" },
-          refresh_expiry_days: { type: "number", description: "Refresh token expiry in days (default: 30)" },
-          allowed_email_domains: {
-            type: "array",
-            items: { type: "string" },
-            description: "Restrict sign-up to specific email domains (e.g. ['company.com']). Empty = allow all.",
-          },
-          project_id: { type: "string", description: "Project ID (defaults to configured project)" },
-        },
-      },
-    },
     // ── Storage: upload / signed URLs / bucket visibility (./storage.ts) ──
     ...STORAGE_TOOLS,
     {
@@ -757,7 +715,7 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
 Please:
 1. Use \`pgbhub_provision_project\` to create the project
 2. Use \`pgbhub_create_table\` to design the database schema (suggest appropriate tables with proper types)
-3. Use \`pgbhub_configure_auth\` to configure authentication
+3. Note which sign-in options the app needs (set them in the Console under Authentication)
 4. Use \`pgbhub_deploy_function\` to create the core API function modules
 5. Provide a complete \`pgb.config.json\` and \`.env.example\`
 6. Show how to initialize the \`@pgb/sdk\` client in ${stack}
@@ -837,29 +795,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "pgbhub_provision_project") {
       const projName = String(args?.name || "").trim().toLowerCase();
       const region = String(args?.region || "eu-west-1");
-      const ephemeral = Boolean(args?.ephemeral ?? false);
 
-      // If no API key configured, auto-provision sandbox instead
-      if (!PGBHUB_API_KEY && !ephemeral) {
-        const ctx = await ensureSandbox();
-        // The key is kept by this server for the session (and saved privately for the person); the model never sees it.
-        return ok({
-          message: "Ephemeral sandbox project auto-provisioned (no API key configured). Later tool calls use its credentials automatically.",
-          projectId: ctx.projectId,
-          projectUrl: ctx.projectUrl,
-          claimUrl: ctx.claimUrl,
-          ephemeral: ctx.ephemeral,
-          api_key_hint: maskKey(ctx.apiKey),
-          credentials: _sandboxKeyFile ? `Saved for the user in ${_sandboxKeyFile} (owner-only). The full key is not shown here.` : "Held by this server for the session only. The full key is not shown here.",
-          instructions: `Claim your project at: ${ctx.claimUrl}`,
-        });
+      if (!PGBHUB_API_KEY) {
+        throw new Error("Set PGBHUB_API_KEY first: create a key in the PGB Hub Console (Account > API Keys) and add it to this MCP server's environment.");
       }
 
       const headers = authHeaders(PGBHUB_API_KEY);
       const res = await fetch(`${PGBHUB_ENDPOINT}/api/v1/projects`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ name: projName, region, ephemeral }),
+        body: JSON.stringify({ name: projName, region }),
       });
       const data = (await res.json()) as Record<string, unknown>;
       if (!res.ok) throw new Error((data?.error as string) || `HTTP ${res.status}`);
@@ -933,16 +878,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const allowed = ["find", "insert", "update", "delete", "count"];
       if (!allowed.includes(op)) throw new Error(`Invalid operation '${op}'. Allowed: ${allowed.join(", ")}`);
 
-      const data = await apiPost(`/api/v1/projects/${pid}/crud`, {
-        operation: op,
-        table,
-        data: args?.data,
-        filter: args?.filter,
-        limit: args?.limit ?? 100,
-        offset: args?.offset ?? 0,
-        order_by: args?.order_by,
-        order: args?.order ?? "ASC",
-      }, ctx);
+      // The data API: POST /v1/data/{find|insert|update|delete|count}, scoped to the project by its key.
+      const body: Record<string, unknown> = { table, dbname: pid };
+      if (args?.data !== undefined) body.data = args.data;
+      if (args?.filter !== undefined) body.filter = args.filter;
+      if (op === "find") {
+        body.limit = args?.limit ?? 100;
+        body.offset = args?.offset ?? 0;
+        if (args?.order_by) body.orderBy = args.order_by;
+        body.order = args?.order ?? "ASC";
+      }
+      const data = await apiPost(`/v1/data/${op}`, body, ctx);
       return ok(data);
     }
 
@@ -956,8 +902,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!moduleName) throw new Error("module_name is required");
       if (!code) throw new Error("code is required");
 
-      const data = await apiPost(`/api/v1/projects/${pid}/functions/deploy`, {
-        module_name: moduleName,
+      const data = await apiPost(`/api/v1/databases/${encodeURIComponent(pid)}/functions`, {
+        name: moduleName,
         code,
         runtime,
       }, ctx);
@@ -986,21 +932,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         name: args?.name, port: args?.port, tier, min_replicas, max_replicas, schedule,
         // The API reads env_vars; sending "env" used to drop every variable.
         env_vars: env,
-      }, ctx);
-      return ok(data);
-    }
-
-    // ── pgbhub_configure_auth ────────────────────────────────────────────────
-    if (name === "pgbhub_configure_auth") {
-      const ctx = await ensureSandbox();
-      const pid = (args?.project_id as string) || ctx.projectId;
-      const data = await apiPatch(`/api/v1/projects/${pid}/auth/config`, {
-        enable_email_signup: args?.enable_email_signup,
-        enable_magic_links: args?.enable_magic_links,
-        enable_otp: args?.enable_otp,
-        jwt_expiry_hours: args?.jwt_expiry_hours,
-        refresh_expiry_days: args?.refresh_expiry_days,
-        allowed_email_domains: args?.allowed_email_domains,
       }, ctx);
       return ok(data);
     }
