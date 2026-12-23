@@ -1,5 +1,5 @@
 name: Release
-# Push a tag like v0.1.0 to publish @pgb/mcp. Needs the NPM_TOKEN repository secret.
+# Push a tag like v0.1.0 to publish @pgbhub/mcp. Needs the NPM_TOKEN repository secret.
 on:
   push:
     tags: ["v*"]

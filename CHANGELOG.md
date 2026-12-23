@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- **Renamed** to `@pgbhub/mcp`; the generated SDK snippet imports `@pgbhub/sdk`.
+
 ## 0.3.0
 
 - `pgbhub_send_mail` accepts text or html (it required text); the description no longer names the mail vendor or quotes prices. The result status is `sent` or `queued`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @pgb/mcp — Agent-Native Model Context Protocol (MCP) Server for PGBHub Cloud
+ * @pgbhub/mcp — Agent-Native Model Context Protocol (MCP) Server for PGBHub Cloud
  *
  * Tools:
  *   pgbhub_help, pgbhub_provision_project, pgbhub_get_project_graph,
@@ -295,7 +295,7 @@ pgbhub_set_bucket_visibility(bucket="assets", visibility="public", confirm_publi
 // ─────────────────────────────────────────────────────────────────────────────
 
 const server = new Server(
-  { name: "@pgb/mcp", version: "0.3.0" },
+  { name: "@pgbhub/mcp", version: "0.4.0" },
   {
     capabilities: {
       tools: {},
@@ -718,7 +718,7 @@ Please:
 3. Note which sign-in options the app needs (set them in the Console under Authentication)
 4. Use \`pgbhub_deploy_function\` to create the core API function modules
 5. Provide a complete \`pgb.config.json\` and \`.env.example\`
-6. Show how to initialize the \`@pgb/sdk\` client in ${stack}
+6. Show how to initialize the \`@pgbhub/sdk\` client in ${stack}
 
 Return a complete, production-ready starter scaffold.`,
           },
@@ -815,7 +815,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         ...(maskSecrets(data) as Record<string, unknown>),
         project_url: projectUrl,
         postgres_connection_string: `postgresql://<user>:<password>@${projectId}.pgbhub.app:5432/${projName}`,
-        sdk_init: `import { createClient } from '@pgb/sdk';\nconst pgb = createClient('${projectUrl}', { key: process.env.PGB_SECRET_KEY });`,
+        sdk_init: `import { createClient } from '@pgbhub/sdk';\nconst pgb = createClient('${projectUrl}', { key: process.env.PGB_SECRET_KEY });`,
       });
     }
 
@@ -1059,7 +1059,7 @@ async function run() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   const mode = PGBHUB_API_KEY ? "authenticated" : "zero-config sandbox";
-  console.error(`@pgb/mcp running (mode: ${mode}, endpoint: ${PGBHUB_ENDPOINT})`);
+  console.error(`@pgbhub/mcp running (mode: ${mode}, endpoint: ${PGBHUB_ENDPOINT})`);
 }
 
 run().catch((err) => {

@@ -1,4 +1,4 @@
-# @pgb/mcp (Agent-Native Model Context Protocol Server)
+# @pgbhub/mcp (Agent-Native Model Context Protocol Server)
 
 Official Model Context Protocol (MCP) server for **PGBHub Cloud**. Connects autonomous AI coding agents (**Claude Code**, **Cursor**, **Windsurf**, and **Antigravity**) directly to your PostgreSQL databases to introspect schemas, safely execute business actions, and perform transactional CRUD operations.
 
@@ -118,38 +118,20 @@ Add to your `.cursor/mcp.json`, `claude_desktop_config.json`, or Antigravity set
 ```json
 {
   "mcpServers": {
-    "pgbhub-myapp": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@pgb/mcp",
-        "--db",
-        "myapp",
-        "--url",
-        "postgresql://myapp_app:SECRET@db.pgbhub.app:5433/myapp?sslmode=require"
-      ]
-    }
-  }
-}
-```
-
-Or using environment variables:
-
-```json
-{
-  "mcpServers": {
     "pgbhub": {
       "command": "npx",
-      "args": ["-y", "@pgb/mcp"],
+      "args": ["-y", "@pgbhub/mcp"],
       "env": {
-        "PGBHUB_ENDPOINT": "https://cloud.pgbhub.com",
-        "PGBHUB_API_KEY": "your_api_key_here",
-        "PGBHUB_DATABASE": "myapp"
+        "PGBHUB_API_KEY": "pgb_sec_...",
+        "PGBHUB_PROJECT_ID": "your-project"
       }
     }
   }
 }
 ```
+
+`PGBHUB_API_KEY` is the project's secret key and `PGBHUB_PROJECT_ID` its id or slug. `PGBHUB_ENDPOINT` is only needed
+to point somewhere other than `https://console.pgbhub.com`.
 
 ---
 

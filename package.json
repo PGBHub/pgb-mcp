@@ -1,6 +1,6 @@
 {
-  "name": "@pgb/mcp",
-  "version": "0.3.0",
+  "name": "@pgbhub/mcp",
+  "version": "0.4.0",
   "description": "Agent-Native Model Context Protocol (MCP) Server for PGBHub Cloud",
   "main": "./dist/index.js",
   "bin": {
@@ -41,5 +41,14 @@
     "dist",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "bugs": {
+    "url": "https://github.com/PGBHub/pgb-mcp/issues"
+  }
 }
