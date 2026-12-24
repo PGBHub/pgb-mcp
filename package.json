@@ -1,6 +1,6 @@
 {
   "name": "@pgbhub/mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Agent-Native Model Context Protocol (MCP) Server for PGBHub Cloud",
   "main": "./dist/index.js",
   "bin": {

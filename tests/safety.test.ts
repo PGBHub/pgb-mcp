@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SUITE_TOOLS } from "../src/suite";
 import { STORAGE_TOOLS } from "../src/storage";
-import { annotationsFor, confirmEffect, decorate, isReadOnlySql, maskKey, maskSecrets, requireConfirmed, UNTRUSTED_NOTICE } from "../src/safety";
+import { annotationsFor, confirmEffect, connectionString, decorate, isReadOnlySql, maskKey, maskSecrets, requireConfirmed, sqlRequest, sqlStatements, UNTRUSTED_NOTICE } from "../src/safety";
 
 const tool = (name: string) => ({ name, description: "x", inputSchema: { type: "object" as const, properties: {} } });
 
@@ -93,5 +93,54 @@ describe("secrets", () => {
     expect(out).not.toContain("zzzzzzzz");
     expect(out).not.toContain("tok_1234567");
     expect(out).toContain("p1");
+  });
+});
+
+describe("read-only classifier (audit L-5)", () => {
+  it("is not fooled by comment markers, quotes or comments that hide a second statement", () => {
+    for (const sql of [
+      "SELECT '--'; DELETE FROM users",
+      "SELECT '/*'; DELETE FROM users; SELECT '*/'",
+      'SELECT 1 AS "--"; DROP TABLE t',
+      "SELECT $$--$$; DELETE FROM users",
+      "SELECT $a$ ' $a$; DELETE FROM users; --'",
+      "SELECT E'\\''; DELETE FROM users; --'",
+      "SELECT '\\'; DELETE FROM users; --'",
+      "SELECT 1 /* /* */ ' */; DELETE FROM users; --'",
+      "SELECT 1 --x\rDELETE FROM users",
+      "SELECT 'unterminated",
+      "SELECT 1 /* open",
+      "SELECT $$ open",
+      "SELECT 1; COMMIT",
+      "EXPLAIN (ANALYZE) SELECT 1",
+      "; ;",
+    ]) expect(isReadOnlySql(sql), sql).toBe(false);
+  });
+
+  it("still accepts plain reads, including several of them", () => {
+    for (const sql of [
+      "SELECT ';'; SELECT 2;",
+      "SELECT 'delete from x' -- drop table y",
+      'SELECT "update" FROM t WHERE a = $1 AND b = $$; drop$$',
+      "/* c /* nested */ */ SELECT 1",
+      "EXPLAIN SELECT 1",
+      "SHOW search_path",
+    ]) expect(isReadOnlySql(sql), sql).toBe(true);
+    expect(sqlStatements("select 1; select 2")).toHaveLength(2);
+  });
+
+  it("asks the server for a read-only run unless the person approved the statement", () => {
+    expect(sqlRequest("SELECT 1", [], 5000)).toMatchObject({ read_only: true });
+    expect(sqlRequest("SELECT my_function()", [], 5000, true)).not.toHaveProperty("read_only");
+    expect(sqlRequest("DELETE FROM t", [], 5000)).not.toHaveProperty("read_only");
+  });
+});
+
+describe("connection strings", () => {
+  it("come from the server's host and never carry the password", () => {
+    expect(connectionString({ host: "db.example.test", port: 6432, user: "a_app", database: "a" }))
+      .toBe("postgresql://a_app:<password>@db.example.test:6432/a?sslmode=require");
+    expect(connectionString({ host: "h" })).toBeUndefined();
+    expect(JSON.stringify(maskSecrets({ url: "postgresql://a_app:s3cr3t@h:5433/a" }))).not.toContain("s3cr3t");
   });
 });

@@ -45,17 +45,78 @@ const ALWAYS_CONFIRM: Record<string, string> = {
   business_calendar_create_event: "creates the event and emails invitations to any guests",
 };
 
-const SELECT_ONLY = /^\s*(?:\(\s*)*(?:select|with\b[\s\S]*?\bselect|show|explain(?!\s+analy[sz]e))\b/i;
-const MUTATING_KEYWORD = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|merge|vacuum|reindex|comment|set|refresh|lock)\b/i;
+const READ_START = /^[\s(]*(?:select|with|show|explain|values|table)\b/i;
+const MUTATING_KEYWORD = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|merge|vacuum|reindex|comment|set|refresh|lock|into)\b|\bfor\s+(?:no\s+key\s+update|update|key\s+share|share)\b|\bexplain\b[\s\S]*\banaly[sz]e\b/i;
 
-/** A statement that only reads: one SELECT (or WITH ... SELECT) with no data-changing keyword or second statement. */
+/**
+ * The statements of a script, with comments removed and string literals and quoted names emptied, so that
+ * only SQL itself is left to inspect. Null when something is left unterminated (nothing can be concluded).
+ */
+export function sqlStatements(sql: string): string[] | null {
+  const out: string[] = [];
+  let cur = "";
+  let i = 0;
+  const wordChar = (c: string | undefined) => !!c && /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
+  while (i < sql.length) {
+    const c = sql[i];
+    if (c === "-" && sql[i + 1] === "-") {
+      while (i < sql.length && sql[i] !== "\n" && sql[i] !== "\r") i++;
+      cur += " ";
+    } else if (c === "/" && sql[i + 1] === "*") {
+      let depth = 1; // PostgreSQL block comments nest
+      i += 2;
+      while (i < sql.length && depth) {
+        if (sql[i] === "/" && sql[i + 1] === "*") { depth++; i += 2; }
+        else if (sql[i] === "*" && sql[i + 1] === "/") { depth--; i += 2; }
+        else i++;
+      }
+      if (depth) return null;
+      cur += " ";
+    } else if (c === "'" || c === '"') {
+      // E'...' is the only form where a backslash escapes the quote (standard_conforming_strings).
+      const escapes = c === "'" && /e/i.test(sql[i - 1] || "") && !wordChar(sql[i - 2]);
+      let closed = false;
+      for (i++; i < sql.length; i++) {
+        if (escapes && sql[i] === "\\") i++;
+        else if (sql[i] === c) {
+          if (sql[i + 1] === c) i++;
+          else { closed = true; i++; break; }
+        }
+      }
+      if (!closed) return null;
+      cur += c + c;
+    } else if (c === "$" && !wordChar(sql[i - 1])) {
+      const tag = /^\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/.exec(sql.slice(i))?.[0];
+      if (!tag) { cur += c; i++; continue; } // $1 and friends
+      const end = sql.indexOf(tag, i + tag.length);
+      if (end < 0) return null;
+      i = end + tag.length;
+      cur += "''";
+    } else if (c === ";") {
+      out.push(cur);
+      cur = "";
+      i++;
+    } else {
+      cur += c;
+      i++;
+    }
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** True only when every statement is a plain read. Anything unclear is not, so it needs `confirm: true`. */
 export function isReadOnlySql(sql: string): boolean {
-  const stripped = sql.replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").trim().replace(/;\s*$/, "");
-  if (!stripped || stripped.includes(";")) return false;
-  if (!SELECT_ONLY.test(stripped)) return false;
-  // Quoted text can contain any word; check the rest.
-  const unquoted = stripped.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""');
-  return !MUTATING_KEYWORD.test(unquoted) && !/\bfor\s+(update|share|no key update|key share)\b/i.test(unquoted) && !/\binto\b/i.test(unquoted);
+  const statements = sqlStatements(sql);
+  return !!statements?.length && statements.every((s) => READ_START.test(s) && !MUTATING_KEYWORD.test(s));
+}
+
+/**
+ * The body of a SQL gateway call. A statement that ran without the person's approval because it reads as
+ * read-only is also run read-only by the server, so the database refuses a write the classifier missed.
+ */
+export function sqlRequest(sql: string, params: unknown[], timeout_ms: number, confirmed = false): Json {
+  return { sql, params, timeout_ms, ...(!confirmed && isReadOnlySql(sql) ? { read_only: true } : {}) };
 }
 
 /** What the call would do if it needs `confirm: true`, else null. */
@@ -139,7 +200,14 @@ const SECRET_KEY = /(api_?key|secret|token|password|passwd|private_?key)/i;
 
 /** A copy of a response with every secret-looking field masked, so credentials never enter the model's context. */
 export function maskSecrets(v: unknown, depth = 0): unknown {
+  if (typeof v === "string") return v.replace(/\b(postgres(?:ql)?:\/\/[^:/@\s]+):[^@\s]+@/g, "$1:<password>@");
   if (depth > 6 || v === null || typeof v !== "object") return v;
   if (Array.isArray(v)) return v.map((x) => maskSecrets(x, depth + 1));
   return Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, SECRET_KEY.test(k) && typeof x === "string" ? maskKey(x) : maskSecrets(x, depth + 1)]));
+}
+
+/** A connection string for the model, from what the server said. It never carries the password. */
+export function connectionString(c: { host?: unknown; port?: unknown; user?: unknown; database?: unknown } | undefined): string | undefined {
+  if (!c?.host || !c.port || !c.user || !c.database) return undefined;
+  return `postgresql://${c.user}:<password>@${c.host}:${c.port}/${c.database}?sslmode=require`;
 }

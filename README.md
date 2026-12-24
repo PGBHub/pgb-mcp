@@ -28,7 +28,12 @@ Retrieves semantic machine-readable `/schema.json` metadata (tables, column data
 ### 4. `pgbhub_query_crud` (Safe Parameterized CRUD)
 Performs safe parameterized CRUD queries:
 - **Operations**: `find`, `insert`, `update`, `delete`, `count`
-- **Guarded**: Destructive table-wide drops are strictly blocked at the protocol layer.
+- **Rows only**: these operations cannot drop or truncate a table, and `update` and `delete` need a non-empty `filter`.
+  `insert`, `update` and `delete` need `confirm: true`.
+- **Raw SQL is not restricted to reads**: `pgbhub_execute_sql` can `DROP` or `TRUNCATE` your own tables. Anything but a
+  plain read needs `confirm: true` (checked by this MCP server), and reads that run without it are executed read-only
+  by the platform. The platform separately refuses server-level commands (`ALTER SYSTEM`, file or program access,
+  role escalation).
 
 ### 5. `pgbhub_create_table` (Schema Provisioning)
 Safely creates relational tables or JSONB document collections with typed columns and primary keys.
@@ -130,7 +135,7 @@ Add to your `.cursor/mcp.json`, `claude_desktop_config.json`, or Antigravity set
 }
 ```
 
-`PGBHUB_API_KEY` is the project's secret key and `PGBHUB_PROJECT_ID` its id or slug. `PGBHUB_ENDPOINT` is only needed
+`PGBHUB_API_KEY` is the project's secret key and `PGBHUB_PROJECT_ID` its id or slug (`PGBHUB_PROJECT` is also accepted). `PGBHUB_ENDPOINT` is only needed
 to point somewhere other than `https://console.pgbhub.com`.
 
 ---
