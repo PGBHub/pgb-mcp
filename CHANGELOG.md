@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Security: `pgbhub_execute_sql` could run a change without `confirm: true` when a `--` or `/*` inside a string hid it (for example `SELECT '--'; DELETE FROM users`). The check now reads strings, quoted names and comments as PostgreSQL does, needs every statement to be a read, and reads that run unapproved are executed read-only by the platform.
+- `pgbhub_create_table` refuses column definitions that would add a second statement.
+- Connection strings use the host, port and user the platform returns. `pgbhub_provision_project` read the wrong field of the response; database passwords in URLs are masked.
+- `PGBHUB_PROJECT` is accepted as well as `PGBHUB_PROJECT_ID`.
+- Corrected claims about what is blocked and about start-up times.
+
 ## 0.4.0
 
 - **Renamed** to `@pgbhub/mcp`; the generated SDK snippet imports `@pgbhub/sdk`.

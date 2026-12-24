@@ -16,7 +16,8 @@
  * Resources: pgbhub://instructions, pgbhub://cheatsheet, pgbhub://project/graph
  * Prompts:   bootstrap_fullstack_app, generate_feature_module
  *
- * Needs PGBHUB_API_KEY (a project secret key) and PGBHUB_PROJECT (the project id or slug), from the PGB Hub Console.
+ * Needs PGBHUB_API_KEY (a project secret key) and PGBHUB_PROJECT_ID (the project id or slug; PGBHUB_PROJECT is
+ * also accepted), from the PGB Hub Console.
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -30,7 +31,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createSuite } from "./suite.js";
-import { decorate, maskKey, maskSecrets, requireConfirmed, type ListedTool } from "./safety.js";
+import { connectionString, decorate, maskKey, maskSecrets, requireConfirmed, sqlRequest, sqlStatements, type ListedTool } from "./safety.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ function extractEndpoint(): string {
 
 const PGBHUB_ENDPOINT = extractEndpoint();
 const PGBHUB_API_KEY = cliArgs.key || cliArgs["api-key"] || cliArgs.k || process.env.PGBHUB_API_KEY || "";
-const PGBHUB_PROJECT = cliArgs.project || cliArgs.p || process.env.PGBHUB_PROJECT_ID || "";
+const PGBHUB_PROJECT = cliArgs.project || cliArgs.p || process.env.PGBHUB_PROJECT_ID || process.env.PGBHUB_PROJECT || "";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sandbox provisioning (zero-config mode)
@@ -115,9 +116,9 @@ async function ensureSandbox(): Promise<SandboxContext> {
   }
   // There is no anonymous sandbox: every project belongs to an account. Point the person at their keys.
   throw new Error(
-    "PGBHUB_API_KEY and PGBHUB_PROJECT are not set. Create a project in the PGB Hub Console " +
+    "PGBHUB_API_KEY and PGBHUB_PROJECT_ID are not set. Create a project in the PGB Hub Console " +
     `(${PGBHUB_ENDPOINT}), copy its secret key from Project Settings > API Keys, and set PGBHUB_API_KEY ` +
-    "and PGBHUB_PROJECT (the project id or slug) in this MCP server's environment."
+    "and PGBHUB_PROJECT_ID (the project id or slug) in this MCP server's environment."
   );
 }
 
@@ -206,7 +207,7 @@ const INSTRUCTIONS_TEXT = `# PGBHub MCP Server — Instructions
 PGBHub is a programmable backend for AI-native applications.
 
 ## What you can do
-- **Provision** a full-stack backend (DB + auth + storage + mail + functions) in <5s
+- **Provision** a full-stack backend (DB + auth + storage + mail + functions) 
 - **Query** your PostgreSQL database with parameterized SQL or CRUD helpers
 - **Deploy** serverless functions (TypeScript/Python) and containerized apps
 - **Send** transactional email (100 free/mo, then $0.001/email)
@@ -214,7 +215,8 @@ PGBHub is a programmable backend for AI-native applications.
 - **Store** files in public or private buckets, with signed upload and download URLs (500 MB free storage pool)
 
 ## Connection string
-Direct standard PostgreSQL: \`postgresql://user:pass@<projectId>.pgbhub.app:5432/<dbname>\`
+Direct standard PostgreSQL. \`pgbhub_get_project_graph\` returns the host, port, user and database name
+(\`resources.database\`) and the Console shows the full string; do not guess the host from the project name.
 Zero vendor lock-in — any standard Postgres client works.
 
 ## Free tier summary
@@ -295,7 +297,7 @@ pgbhub_set_bucket_visibility(bucket="assets", visibility="public", confirm_publi
 // ─────────────────────────────────────────────────────────────────────────────
 
 const server = new Server(
-  { name: "@pgbhub/mcp", version: "0.4.0" },
+  { name: "@pgbhub/mcp", version: "0.4.1" },
   {
     capabilities: {
       tools: {},
@@ -347,7 +349,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "pgbhub_execute_sql",
-      description: "Execute a parameterized SQL query against the project PostgreSQL database. Use $1, $2, ... placeholders. Dangerous DDL (DROP DATABASE, ALTER SYSTEM) is blocked.",
+      description: "Execute a parameterized SQL query against the project PostgreSQL database. Use $1, $2, ... placeholders. Server-level commands (ALTER SYSTEM, file or program access, role escalation) are refused; DROP and TRUNCATE on the project's own tables are not blocked and need confirm: true.",
       inputSchema: {
         type: "object",
         properties: {
@@ -365,7 +367,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "pgbhub_create_table",
-      description: "Create a new relational table with typed columns and primary keys in the project database. DROP operations are fully blocked by guardrails.",
+      description: "Create a new relational table with typed columns and primary keys in the project database. It only creates the table (IF NOT EXISTS); it does not drop or change existing ones.",
       inputSchema: {
         type: "object",
         properties: {
@@ -779,9 +781,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const topic = (args?.topic as string) || "overview";
       const topicContent: Record<string, string> = {
         overview: INSTRUCTIONS_TEXT,
-        sql: "## SQL Execution\n\nUse `pgbhub_execute_sql` with parameterized queries ($1, $2, ...) or `pgbhub_query_crud` for typed CRUD operations without writing SQL.\n\nStatement timeout: 5s (configurable up to 30s).\nMemory cap: 16 MB work_mem per query.\nBlocked: DROP DATABASE, ALTER SYSTEM, and raw DDL concatenation.",
-        functions: "## Serverless Functions\n\nDeploy TypeScript modules with `pgbhub_deploy_function`. Each module handles a sub-path:\n- `functions/checkout.ts` → `/<projectId>.pgbhub.app/checkout/*`\n- Named exports: GET, POST, PUT, DELETE\n- Ambient context: `{ db, user, storage, email, secrets, params, query }`\n- Cold start: <25ms via CRIU memory snapshot restore",
-        containers: "## Containers\n\nDeploy Docker images with `pgbhub_deploy_container`. Features:\n- Scale-to-zero (0 MB RAM when idle, <25ms cold start via CRIU)\n- Timezone-aware scheduled windows (e.g. 09:00–18:00 Europe/London)\n- Auto-scaling: 1–20 replicas based on concurrency\n- Payment card required for >1 replica or Standard+ tier\n- Egress: SMTP ports 25/465/587 blocked by default on free tier",
+        sql: "## SQL Execution\n\nUse `pgbhub_execute_sql` with parameterized queries ($1, $2, ...) or `pgbhub_query_crud` for typed CRUD operations without writing SQL.\n\nStatement timeout: 5s (configurable up to 30s).\nMemory cap: 16 MB work_mem per query.\nRefused by the platform: ALTER SYSTEM, file or program access, role escalation. DROP and TRUNCATE on your own tables are not blocked: they need confirm: true.",
+        functions: "## Serverless Functions\n\nDeploy TypeScript modules with `pgbhub_deploy_function`. Each module handles a sub-path:\n- `functions/checkout.ts` → `/<projectId>.pgbhub.app/checkout/*`\n- Named exports: GET, POST, PUT, DELETE\n- Ambient context: `{ db, user, storage, email, secrets, params, query }`",
+        containers: "## Containers\n\nDeploy Docker images with `pgbhub_deploy_container`. Features:\n- Scale-to-zero (no compute while idle; the first request wakes it)\n- Timezone-aware scheduled windows (e.g. 09:00–18:00 Europe/London)\n- Auto-scaling: 1–20 replicas based on concurrency\n- Payment card required for >1 replica or Standard+ tier\n- Egress: SMTP ports 25/465/587 blocked by default on free tier",
         auth: "## Auth as a Service\n\nBuilt-in auth routes at `/<projectId>.pgbhub.app/auth/*`:\n- POST /auth/signup, /auth/login, /auth/verify\n- POST /auth/magic (magic link), /auth/otp\n- GET  /auth/user (current user)\nFree for up to 5,000 MAUs/month. JWT tokens with Argon2id password hashing.",
         storage: "## Storage\n\nFiles live in buckets. Buckets are public by default; a private bucket's objects are readable only by project members in the console, the project's secret key (pgb_sec_...), or a signed URL. Publishable keys never read private objects.\n\n- `pgbhub_upload_asset(bucket, file_path, content_type)`: a signed PUT URL; upload with `PUT <url>` and that Content-Type. Add `visibility: \"private\"` to create the bucket as private when it does not exist yet.\n- `pgbhub_signed_url(bucket, path, method)`: a signed GET (download) or PUT (upload) URL for one object. Default lifetime 15 minutes; at most 24 hours for GET and 1 hour for PUT.\n- `pgbhub_set_bucket_visibility(bucket, visibility)`: going private is immediate (cached copies already fetched are not recalled). Going public needs `confirm_public: true`; ask the user first.\n- 500 MB free storage pool per account.",
         mail: "## Transactional Mail\n\nSend email via `pgbhub_send_mail`. Features:\n- A monthly free allowance on the platform sender (see your project's mail limits)\n- Needs the project's secret key; a key from another project is refused (403)\n- The result status is `sent`, or `queued` when the message was accepted but not yet delivered\n- BYO SMTP/domain: $0.00 platform fee\n- Overage: $0.001/email with verified payment card\n- Velocity limit: 5 emails/minute on free tier\n- Reputation quarantine: 2.5% bounce rate or 0.08% complaint rate threshold",
@@ -809,12 +811,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const data = (await res.json()) as Record<string, unknown>;
       if (!res.ok) throw new Error((data?.error as string) || `HTTP ${res.status}`);
 
-      const projectId = data.id as string;
-      const projectUrl = `https://${projectId}.pgbhub.app`;
+      const project = (data.project || data) as Record<string, unknown>;
+      const connection = (project.connection || {}) as Record<string, unknown>;
+      const slug = String(project.slug || project.id || projName);
+      const projectUrl = `https://${slug}.pgbhub.app`;
       return ok({
         ...(maskSecrets(data) as Record<string, unknown>),
         project_url: projectUrl,
-        postgres_connection_string: `postgresql://<user>:<password>@${projectId}.pgbhub.app:5432/${projName}`,
+        postgres_connection_string: connectionString(connection),
         sdk_init: `import { createClient } from '@pgbhub/sdk';\nconst pgb = createClient('${projectUrl}', { key: process.env.PGB_SECRET_KEY });`,
       });
     }
@@ -824,7 +828,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const ctx = await ensureSandbox();
       const pid = (args?.project_id as string) || ctx.projectId;
       const data = await apiGet(`/api/v1/projects/${pid}`, ctx);
-      return ok(data);
+      // The database URL and keys in the graph must not reach the model in clear.
+      return ok(maskSecrets(data));
     }
 
     // ── pgbhub_execute_sql ───────────────────────────────────────────────────
@@ -835,7 +840,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!sql) throw new Error("sql is required");
       const params = (args?.params as unknown[]) || [];
       const timeout_ms = Number(args?.timeout_ms ?? 5000);
-      const data = await apiPost(`/api/v1/projects/${pid}/sql`, { sql, params, timeout_ms }, ctx);
+      const data = await apiPost(`/api/v1/projects/${pid}/sql`, sqlRequest(sql, params, timeout_ms, args?.confirm === true), ctx);
       return ok(data);
     }
 
@@ -859,11 +864,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       });
       const ddl = `CREATE TABLE IF NOT EXISTS "${tableName}" (\n  ${colDefs.join(",\n  ")}\n);`;
 
-      const data = await apiPost(`/api/v1/projects/${pid}/sql`, {
-        sql: ddl,
-        params: [],
-        timeout_ms: 10000,
-      }, ctx);
+      // A column type or default must not smuggle in a second statement: this tool asks for no confirmation.
+      if (sqlStatements(ddl)?.length !== 1) throw new Error("Column definitions must not contain ';' or unterminated quotes or comments.");
+      const data = await apiPost(`/api/v1/projects/${pid}/sql`, sqlRequest(ddl, [], 10000), ctx);
       return ok({ success: true, table: tableName, ddl, result: data });
     }
 
