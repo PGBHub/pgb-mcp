@@ -20,7 +20,7 @@ npm view @pgbhub/mcp version
 ```
 
 Later releases can use the release workflow instead: add an `NPM_TOKEN` repository secret, then
-`git tag v0.4.1 && git push origin v0.4.1` (the tag must match `package.json`).
+`git tag v0.4.2 && git push origin v0.4.2` (the tag must match `package.json`).
 
 ## Afterwards
 

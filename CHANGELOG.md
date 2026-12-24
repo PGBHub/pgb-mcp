@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- README lists exactly the tools the server has (it named `pgbhub_action`, `pgbhub_list_actions`, `pgbhub_inspect` and `pgbhub_provision`, which do not exist, and sandbox start-up times); a test keeps it that way.
+- Upgraded `@modelcontextprotocol/sdk` from 0.6 to 1.x.
+
 ## 0.4.1
 
 - Security: `pgbhub_execute_sql` could run a change without `confirm: true` when a `--` or `/*` inside a string hid it (for example `SELECT '--'; DELETE FROM users`). The check now reads strings, quoted names and comments as PostgreSQL does, needs every statement to be a read, and reads that run unapproved are executed read-only by the platform.
