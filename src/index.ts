@@ -297,7 +297,7 @@ pgbhub_set_bucket_visibility(bucket="assets", visibility="public", confirm_publi
 // ─────────────────────────────────────────────────────────────────────────────
 
 const server = new Server(
-  { name: "@pgbhub/mcp", version: "0.4.1" },
+  { name: "@pgbhub/mcp", version: "0.4.2" },
   {
     capabilities: {
       tools: {},
